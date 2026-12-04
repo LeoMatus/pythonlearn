@@ -18,11 +18,33 @@ window.PY = (() => {
   const LOAD_TIMEOUT_MS = 90000;   // Pyodide must be ready within this time
 
   // Python side: run user code in a fresh namespace under a time limit, then evaluate each check.
+  // Checks can read what the program printed (__printed__) and capture what a call prints (__pl_printed).
   const HARNESS = String.raw`
-import json, sys, time, traceback
+import io, json, sys, time, traceback
 
 class PLTimeout(BaseException):
     pass
+
+class PLTee:
+    """Passes output through to the console and keeps a copy for the checks."""
+    def __init__(self, real):
+        self.real = real
+        self.parts = []
+    def write(self, s):
+        self.parts.append(s)
+        return self.real.write(s)
+    def flush(self):
+        self.real.flush()
+
+def __pl_printed(fn):
+    real = sys.stdout
+    buf = io.StringIO()
+    sys.stdout = buf
+    try:
+        fn()
+    finally:
+        sys.stdout = real
+    return buf.getvalue()
 
 def __pl_format(e):
     kind = type(e).__name__
@@ -50,6 +72,9 @@ def __pl_guard(limit):
 def __pl_main(user_code, tests_json, limit):
     ns = {"__name__": "__main__"}
     out = {"error": None, "tests": [], "timeout": False}
+    real_out = sys.stdout
+    tee = PLTee(real_out)
+    sys.stdout = tee
     sys.settrace(__pl_guard(limit))
     try:
         try:
@@ -60,10 +85,11 @@ def __pl_main(user_code, tests_json, limit):
         except BaseException as e:
             out["error"] = __pl_format(e)
             return json.dumps(out)
+        extras = {"__printed__": "".join(tee.parts), "__pl_printed": __pl_printed}
         for t in json.loads(tests_json):
             entry = {"label": t["label"], "expected": t["expected"]}
             try:
-                got = eval(t["expr"], ns)
+                got = eval(t["expr"], ns, extras)
                 expected = eval(t["expected"], {})
                 entry["got"] = repr(got)
                 entry["passed"] = bool(got == expected)
@@ -79,6 +105,7 @@ def __pl_main(user_code, tests_json, limit):
         return json.dumps(out)
     finally:
         sys.settrace(None)
+        sys.stdout = real_out
         sys.stdout.flush()
 `;
 

@@ -170,6 +170,8 @@ window.Editor = {
         },
       });
       cm.addOverlay(PyIndent.guides);
+      // Line heights change when the code font finishes loading, so measure again then.
+      if (document.fonts) document.fonts.ready.then(() => cm.refresh());
       cm.on("inputRead", (cm, change) => {
         if (change.text.join("").endsWith(":")) PyIndent.snapClause(cm, change.from.line);
       });
