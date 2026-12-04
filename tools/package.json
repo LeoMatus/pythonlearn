@@ -1,0 +1,8 @@
+{
+  "name": "pythonlearn-tools",
+  "private": true,
+  "description": "Only needed for tools/editor-test.mjs (the other tools have no dependencies).",
+  "devDependencies": {
+    "jsdom": "^24.1.3"
+  }
+}

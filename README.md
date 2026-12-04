@@ -37,7 +37,8 @@ Each chapter also has a **skip test**. Get at least 80% right and the next chapt
 | `js/python-runner.js` | Runs learner code with Pyodide and evaluates the checks |
 | `js/editor.js` | Code editor setup and indentation rules |
 | `js/app.js` | Screens: map, intro, learn card, task, cheat sheet, quiz, skip test, reward slides |
-| `tools/check-content.mjs` | Checks that no Python is used before a learn card introduces it |
+| `tools/` | Checks for content and behaviour (see below) |
+| `CLAUDE.md` | Design decisions and working rules, for Claude Code |
 
 ## Adding content
 
@@ -56,3 +57,17 @@ python -m http.server 8765
 ```
 
 Then open http://127.0.0.1:8765/.
+
+## Checks
+
+Run these from the project folder. Each one exits with an error code if it finds a problem.
+
+| Command | What it checks | Needs |
+|---|---|---|
+| `node tools/check-content.mjs` | Nothing is used before a learn card introduces it | Node |
+| `node tools/verify-tasks.mjs` | Every task's solution passes its checks, and every starter fails | Node, Python 3.10+ |
+| `node tools/verify-questions.mjs` | Each question has one right answer; output answers match what the code really prints | Node, Python |
+| `node tools/editor-test.mjs` | Typing in the editor: auto-closing brackets and quotes, indentation | Node, plus `cd tools && npm install` once |
+| `node tools/playthrough.mjs [url]` | Plays the whole path in a headless browser, with screenshots | Node 22+, Chrome/Edge/Chromium, the local server running |
+
+`playthrough.mjs` tests http://127.0.0.1:8765/ by default; pass `https://leomatus.github.io/pythonlearn/` to test the live site. If it can't find your browser, set `BROWSER=/path/to/browser`.
