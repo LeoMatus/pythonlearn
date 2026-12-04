@@ -142,7 +142,27 @@ const PyIndent = (() => {
     },
   };
 
-  return { enter, tab, shiftTab, backspace, snapClause, guides };
+  // Gaps in the closebrackets add-on for Python's prefixed strings (f"...", r"..."):
+  // it won't pair a quote typed right after a letter, and at the end of f"...{x}" it
+  // adds a new pair instead of stepping over the closing quote.
+  const quote = (ch) => (cm) => {
+    if (!cm.getOption("autoCloseBrackets") || cm.somethingSelected() || cm.listSelections().length > 1) return CodeMirror.Pass;
+    const cur = cm.getCursor();
+    const line = cm.getLine(cur.line);
+    const before = line.slice(0, cur.ch);
+    const next = line.charAt(cur.ch);
+    if (next === ch && before.endsWith("}")) {
+      cm.setCursor({ line: cur.line, ch: cur.ch + 1 });
+      return;
+    }
+    if (!/(^|[^\w])(f|r|b|u|fr|rf|br|rb)$/i.test(before)) return CodeMirror.Pass;
+    if (next && !/[\s)\]}:,]/.test(next)) return CodeMirror.Pass;
+    cm.replaceSelection(ch + ch);
+    cm.setCursor({ line: cur.line, ch: cur.ch + 1 });
+  };
+  const prefixedQuotes = { "'\"'": quote('"'), "'''": quote("'") };
+
+  return { enter, tab, shiftTab, backspace, snapClause, guides, prefixedQuotes };
 })();
 
 window.Editor = {
@@ -157,6 +177,9 @@ window.Editor = {
         tabSize: 4,
         indentWithTabs: false,
         matchBrackets: true,
+        // Typing ( [ { " ' adds the closing one too; Enter between a pair opens it up.
+        // (override: Python mode has its own settings that would replace these; triples is what it uses.)
+        autoCloseBrackets: { explode: "()[]{}", triples: "'\"", override: true },
         viewportMargin: Infinity,
         extraKeys: {
           Enter: PyIndent.enter,
@@ -170,6 +193,7 @@ window.Editor = {
         },
       });
       cm.addOverlay(PyIndent.guides);
+      cm.addKeyMap(PyIndent.prefixedQuotes); // added last, so it's tried before the add-on
       // Line heights change when the code font finishes loading, so measure again then.
       if (document.fonts) document.fonts.ready.then(() => cm.refresh());
       cm.on("inputRead", (cm, change) => {
